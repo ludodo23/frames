@@ -25,6 +25,8 @@ html_theme_options = {
     "collapse_navigation": False,
     "titles_only": False,
 }
-html_static_path = ["_static"]
+html_static_path = ["../assets"]
+html_logo = "../assets/logo.png"
+html_favicon = "../assets/icon.png"
 
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
