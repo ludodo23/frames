@@ -1,6 +1,10 @@
 frames
 ======
 
+.. image:: ../assets/wordmark.png
+   :alt: Frames wordmark
+   :width: 320px
+
 .. toctree::
    :maxdepth: 2
    :caption: User Guide
@@ -17,5 +21,6 @@ frames
    :maxdepth: 1
    :caption: About
 
+   Project README <readme>
    changelog
    license
