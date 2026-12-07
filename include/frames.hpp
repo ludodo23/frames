@@ -313,8 +313,8 @@ public:
 
         Quat Qwp = fg.get_rotation(t, parent);
         Vec3 OPw = fg.get_position(t, parent);
-        // PIp = Qwp * (OIw - OPw)
-        return Backend::rotate(Qwp, Pos - OPw);
+        // PIp = inverse(Qwp) * (OIw - OPw)
+        return Backend::rotate(Backend::inverse_rotation(Qwp), Pos - OPw);
     }
 
 };
@@ -1044,8 +1044,8 @@ public:
   
         return B::rotate(  
             B::compose_rotation(  
-                B::inverse_rotation(Qwb),  
-                Qwc  
+                B::inverse_rotation(Qwc),
+                Qwb  
             ),  
             BAb  
         );  
