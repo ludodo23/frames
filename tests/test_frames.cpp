@@ -299,3 +299,19 @@ TEST_CASE("Complex chain composition", "[compositon]")
     CAPTURE(p);
     REQUIRE(isApprox(p, Vector3(1,-1,0)));
 }
+TEST_CASE("Recycled frame ID is detached from its former parent", "[graph][regression]") {
+    Graph g;
+    bool reuse = false;
+    const int root = g.add_node(-1, reuse);
+    const int a = g.add_node(root, reuse);
+    const int b = g.add_node(root, reuse);
+    const int child = g.add_node(a, reuse);
+    g.remove_subtree(child);
+    REQUIRE(g.children(a).empty());
+    const int recycled = g.add_node(b, reuse);
+    REQUIRE(recycled == child);
+    g.remove_subtree(a);
+    CHECK(g.is_alive(recycled));
+    CHECK(g.parent(recycled) == b);
+    CHECK_THROWS(g.remove_subtree(root));
+}
