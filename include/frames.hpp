@@ -863,7 +863,9 @@ public:
      * @return A vector containing the deleted frames ids.
      */
     std::vector<int> remove_frame(int id) {
-        return _graph->remove_subtree(id);
+        auto removed = _graph->remove_subtree(id);
+        _clean = false;
+        return removed;
     }
     /** 
      * @brief Gets the ancestors of a frame.
@@ -909,8 +911,9 @@ public:
         if (is_updated(t) && _clean) {  
             return;  
         }  
-        _last_time = t;  
+        _clean = false;
         _update(t);
+        _last_time = t;
         _clean = true;  
     }
 
@@ -1094,7 +1097,7 @@ public:
      * @return true if the frame graph is updated at the given time, false otherwise.
      */
     bool is_updated(double time) const {
-        return time == _last_time;
+        return _clean && time == _last_time;
     }
   
 private:  

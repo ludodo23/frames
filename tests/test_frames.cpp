@@ -299,3 +299,14 @@ TEST_CASE("Complex chain composition", "[compositon]")
     CAPTURE(p);
     REQUIRE(isApprox(p, Vector3(1,-1,0)));
 }
+TEST_CASE("Adding a frame invalidates cache at the same epoch", "[cache][regression]") {
+    EigenFrameGraph g;
+    g.update(2.0);
+    REQUIRE(g.is_updated(2.0));
+    const int f = g.add_frame(0, ConstantRotation{EigenBackend::quat_identity()}, ConstantTranslation{Vector3(1,2,3)});
+    CHECK_FALSE(g.is_updated(2.0));
+    CHECK(isApprox(g.get_position(2.0, f), Vector3(1,2,3)));
+    g.update(2.0);
+    CHECK(g.is_updated(2.0));
+    CHECK(isApprox(g.position(f, 0), Vector3(1,2,3)));
+}
