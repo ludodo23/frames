@@ -299,3 +299,11 @@ TEST_CASE("Complex chain composition", "[compositon]")
     CAPTURE(p);
     REQUIRE(isApprox(p, Vector3(1,-1,0)));
 }
+TEST_CASE("Three-frame position uses destination axes", "[frames][regression]") {
+    EigenFrameGraph g;
+    const Quaternion q(Eigen::AngleAxisd(PI/2, Vector3::UnitZ()));
+    const int a = g.add_frame(0, ConstantRotation{EigenBackend::quat_identity()}, ConstantTranslation{Vector3(1,0,0)});
+    const int c = g.add_frame(0, ConstantRotation{q}, ConstantTranslation{Vector3(0,0,0)});
+    g.update(0.0);
+    CHECK(isApprox(g.position(a, 0, c), Vector3(0,-1,0)));
+}
