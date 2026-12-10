@@ -97,6 +97,8 @@ public:
      *  @param reuse 
      * @return The id of the newly added frame (recycled if possible). */
     int add_node(int p, bool& reuse) {
+        if ((size()==0 && p!=-1) || (size()!=0 && !is_alive(p)))
+            throw std::invalid_argument("Invalid parent frame");
         int id;
         reuse = false;
         if (!_free_list.empty()) {
@@ -126,6 +128,10 @@ public:
      *  @param root The frame id to remove.
      * @return Vector of removed frame ids. */
     std::vector<int> remove_subtree(int root) {
+        if(root==0) throw std::invalid_argument("Cannot remove root frame");
+        if(!is_alive(root)) return {};
+        auto& siblings=_children[_parent[root]];
+        siblings.erase(std::remove(siblings.begin(),siblings.end(),root),siblings.end());
         std::vector<int> removed_ids;
         std::vector<int> stack;
         stack.push_back(root);
@@ -150,16 +156,17 @@ public:
     }
 
     /** @brief Returns the parent frame id. */
-    int parent(int id) const { return _parent[id]; }
+    int parent(int id) const { if(!is_alive(id)) throw std::out_of_range("Invalid frame"); return _parent[id]; }
 
     /** @brief Returns a const reference to the children vector of a frame. */
-    const std::vector<int>& children(int id) const { return _children[id]; }
+    const std::vector<int>& children(int id) const { if(!is_alive(id)) throw std::out_of_range("Invalid frame"); return _children[id]; }
 
     /** @brief Checks if a frame is alive (not removed). */
-    bool is_alive(int id) const { return _alive[id]; }
+    bool is_alive(int id) const { return id>=0 && id<size() && _alive[id]; }
 
     /** @brief Returns a vector of ancestor ids from root down to the given frame. */
     std::vector<int> ancestors(int id) const {
+        if(!is_alive(id)) throw std::out_of_range("Invalid frame");
         std::vector<int> ancestors;
         while (id != -1) {
             ancestors.push_back(id);
@@ -313,8 +320,8 @@ public:
 
         Quat Qwp = fg.get_rotation(t, parent);
         Vec3 OPw = fg.get_position(t, parent);
-        // PIp = Qwp * (OIw - OPw)
-        return Backend::rotate(Qwp, Pos - OPw);
+        // PIp = inverse(Qwp) * (OIw - OPw)
+        return Backend::rotate(Backend::inverse_rotation(Qwp), Pos - OPw);
     }
 
 };
@@ -863,7 +870,9 @@ public:
      * @return A vector containing the deleted frames ids.
      */
     std::vector<int> remove_frame(int id) {
-        return _graph->remove_subtree(id);
+        auto removed=_graph->remove_subtree(id);
+        if(!removed.empty()) _clean=false;
+        return removed;
     }
     /** 
      * @brief Gets the ancestors of a frame.
@@ -909,8 +918,9 @@ public:
         if (is_updated(t) && _clean) {  
             return;  
         }  
-        _last_time = t;  
+        _clean = false;
         _update(t);
+        _last_time = t;
         _clean = true;  
     }
 
@@ -1014,7 +1024,9 @@ public:
      * @param b frame id w.r.t. get the position.
      * @return position vector of frame a in frame b.
      */
-    Vector3 position(int a, int b) const {   
+    Vector3 position(int a, int b) const {
+        if(!_clean) throw std::logic_error("Frame graph cache is not updated");
+        if(!is_alive(a)||!is_alive(b)) throw std::out_of_range("Invalid frame");   
         // Tba = T_b_world T_world_a  
         const Vector3 & OAw (_world_position[a]);  
         const Vector3 & OBw (_world_position[b]);  
@@ -1036,7 +1048,9 @@ public:
      * @param c frame id for projection.  
      * @return position of frame a in frame b projected on frame c.  
      */
-    Vector3 position(int a, int b, int c) const {    
+    Vector3 position(int a, int b, int c) const {
+        if(!_clean) throw std::logic_error("Frame graph cache is not updated");
+        if(!is_alive(a)||!is_alive(b)||!is_alive(c)) throw std::out_of_range("Invalid frame");    
         const Quaternion & Qwb (_world_rotation[b]);  
         const Quaternion & Qwc (_world_rotation[c]);  
   
@@ -1044,8 +1058,8 @@ public:
   
         return B::rotate(  
             B::compose_rotation(  
-                B::inverse_rotation(Qwb),  
-                Qwc  
+                B::inverse_rotation(Qwc),  
+                Qwb  
             ),  
             BAb  
         );  
@@ -1061,7 +1075,9 @@ public:
      * @param b frame w.r.t. get the attitute.  
      * @return attitude quaternion of a w.r.t. b.  
      */
-    Quaternion attitude(int a, int b) const {  
+    Quaternion attitude(int a, int b) const {
+        if(!_clean) throw std::logic_error("Frame graph cache is not updated");
+        if(!is_alive(a)||!is_alive(b)) throw std::out_of_range("Invalid frame");  
         // Tba = T_b_world T_world_a  
         const Quaternion & Qwa (_world_rotation[a]);  
         const Quaternion & Qwb (_world_rotation[b]);  
@@ -1094,7 +1110,7 @@ public:
      * @return true if the frame graph is updated at the given time, false otherwise.
      */
     bool is_updated(double time) const {
-        return time == _last_time;
+        return _clean && time == _last_time;
     }
   
 private:  

@@ -299,3 +299,35 @@ TEST_CASE("Complex chain composition", "[compositon]")
     CAPTURE(p);
     REQUIRE(isApprox(p, Vector3(1,-1,0)));
 }
+TEST_CASE("Recycled frame is detached from former parent","[graph]") {
+    EigenFrameGraph g;
+    auto add=[&](int p){return g.add_frame(p,ConstantRotation{EigenBackend::quat_identity()},ConstantTranslation{Vector3(1,0,0)});};
+    int a=add(0),b=add(0),c=add(a);
+    g.remove_frame(c);
+    REQUIRE(add(b)==c);
+    g.remove_frame(a);
+    CHECK(g.is_alive(c));
+    CHECK(g.get_parent(c)==b);
+    CHECK_FALSE(g.is_alive(-1));
+    CHECK_THROWS(g.remove_frame(0));
+    CHECK_THROWS(add(a));
+}
+TEST_CASE("Cache invalidation at unchanged epoch","[graph][cache]") {
+    EigenFrameGraph g;
+    g.update(0.);
+    int a=g.add_frame(0,ConstantRotation{EigenBackend::quat_identity()},ConstantTranslation{Vector3(2,0,0)});
+    CHECK_FALSE(g.is_updated(0.));
+    CHECK(isApprox(g.get_position(0.,a),Vector3(2,0,0)));
+    g.update(0.);
+    CHECK(g.is_updated(0.));
+    g.remove_frame(a);
+    CHECK_FALSE(g.is_updated(0.));
+}
+TEST_CASE("Relative position projected in third frame","[rotation]") {
+    EigenFrameGraph g;
+    Quaternion q(Eigen::AngleAxisd(PI/2,Vector3::UnitZ()));
+    int a=g.add_frame(0,ConstantRotation{EigenBackend::quat_identity()},ConstantTranslation{Vector3(1,0,0)});
+    int c=g.add_frame(0,ConstantRotation{q},ConstantTranslation{Vector3(0,0,0)});
+    g.update(0.);
+    CHECK(isApprox(g.position(a,0,c),Vector3(0,-1,0)));
+}
