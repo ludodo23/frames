@@ -25,8 +25,11 @@ jobs:
       - name: Install Doxygen
         run: sudo apt-get install -y doxygen
 
+      - name: Configure documentation
+        run: cmake -S . -B build/docs -DBUILD_TESTING=OFF
+
       - name: Run Doxygen
-        run: doxygen Doxyfile
+        run: doxygen build/docs/Doxyfile
 
       - name: Set up Python
         uses: actions/setup-python@v5
