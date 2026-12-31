@@ -224,6 +224,39 @@ TEST_CASE("FixedAtEpochTranslation", "[fixed_at_epoch]")
     }
 }
 
+TEST_CASE("FixedAtEpochTranslation with rotating parent", "[fixed_at_epoch][regression]")
+{
+    EigenFrameGraph g;
+
+    const double t0 = 5.0;
+    int R1 = g.add_frame(
+        0,
+        SampledRotation(
+            {0.0, 10.0},
+            {
+                EigenBackend::quat_identity(),
+                Quaternion(Eigen::AngleAxisd(PI, Vector3::UnitZ()))
+            }),
+        SampledTranslation(
+            {0.0, 10.0},
+            {Vector3(0,0,0), Vector3(10,0,0)}));
+
+    g.update(2.0);
+
+    int R2 = g.add_frame(
+        R1,
+        ConstantRotation{EigenBackend::quat_identity()},
+        FixedAtEpochTranslation(t0, R1, g));
+
+    for (int i = 0; i < 11; ++i) {
+        g.update(i);
+        Vector3 p = g.position(R2, 0);
+        CAPTURE(p);
+        CAPTURE(i);
+        REQUIRE(isApprox(p, Vector3(5, 0, 0)));
+    }
+}
+
 TEST_CASE("FixedAtEpochRotation", "[fixed_at_epoch]")
 {
     EigenFrameGraph g;
