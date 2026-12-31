@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.15)
-project(frames CXX)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include/frames.hpp" FRAMES_HEADER)
+string(REGEX MATCH [=[FRAMES_VERSION[ ]+"([^"]+)"]=] _ "${FRAMES_HEADER}")
+set(FRAMES_VERSION "${CMAKE_MATCH_1}")
+if(NOT FRAMES_VERSION)
+    message(FATAL_ERROR "FRAMES_VERSION not found in include/frames.hpp")
+endif()
+
+project(frames VERSION "${FRAMES_VERSION}" LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

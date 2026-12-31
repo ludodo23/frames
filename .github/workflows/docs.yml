@@ -24,7 +24,7 @@ jobs:
         run: sudo apt-get install -y doxygen
 
       - name: Run Doxygen
-        run: doxygen Doxyfile
+        run: sh docs/run_doxygen.sh
 
       - name: Set up Python
         uses: actions/setup-python@v5
