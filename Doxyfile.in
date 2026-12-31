@@ -1,8 +1,8 @@
 ## Doxyfile for frames
-## Run: sh docs/run_doxygen.sh
+## Run: cmake -S . -B build/docs -DBUILD_TESTING=OFF && doxygen build/docs/Doxyfile
 
 PROJECT_NAME           = "frames"
-PROJECT_NUMBER         = "$(FRAMES_VERSION)"
+PROJECT_NUMBER         = "@PROJECT_VERSION@"
 PROJECT_BRIEF          = "Header-only C++ reference frame management library"
 OUTPUT_DIRECTORY       = doxygen
 GENERATE_HTML          = NO
