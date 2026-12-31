@@ -1,7 +1,7 @@
 # Getting Started — `frames.hpp`
 
 > A header-only C++ reference frame management library by [Ludovic Andrieux](https://github.com/ludodo23).  
-> Version: `0.1.0` — License: CeCILL-C  
+> Version: {{ frames_version }} — License: CeCILL-C
 > Depends on: [`interpolation.hpp`](https://github.com/ludodo23/interpolation)
 
 ---
