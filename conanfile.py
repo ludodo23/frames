@@ -10,7 +10,7 @@ from conan.tools.build import check_min_cppstd
 class FramesConan(ConanFile):
     name = "frames"
     settings = "os", "arch", "compiler", "build_type"
-    exports_sources = "include/*", "tests/*"
+    exports_sources = "include/*", "tests/*", "CMakeLists.txt", "Doxyfile.in"
     no_copy_source = True
     package_type = "header-library"
     options = {
