@@ -58,7 +58,7 @@
   
 #include <interpolation.hpp>  
   
-#define FRAMES_VERSION "0.4.0"
+#define FRAMES_VERSION "0.4.1"
 
 /**  
  * @brief The main namespace for the frames library.  
@@ -120,6 +120,11 @@ public:
     int add_node(int p, bool& reuse) {
         int id;
         reuse = false;
+        if (size() == 0) {
+            if (p != -1) throw std::invalid_argument("The first node must be the root");
+        } else if (p < 0 || !is_alive(p)) {
+            throw std::invalid_argument("Invalid parent frame");
+        }
         if (!_free_list.empty()) {
             if (_free_list.back() > p) {
                 reuse = true;
@@ -184,7 +189,7 @@ public:
     const std::vector<int>& children(int id) const { return _children[id]; }
 
     /** @brief Checks if a frame is alive (not removed). */
-    bool is_alive(int id) const { return _alive[id]; }
+    bool is_alive(int id) const { return id >= 0 && id < size() && _alive[id]; }
 
     /** @brief Returns a vector of ancestor ids from root down to the given frame. */
     std::vector<int> ancestors(int id) const {

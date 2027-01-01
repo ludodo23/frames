@@ -404,6 +404,84 @@ TEST_CASE("Recycled frame ID is detached from its former parent", "[graph][regre
     CHECK_THROWS(g.remove_subtree(root));
 }
 
+TEST_CASE("Graph rejects invalid parent references", "[graph][regression]") {
+    Graph g;
+    bool reuse = false;
+    const int root = g.add_node(-1, reuse);
+    const int parent = g.add_node(root, reuse);
+    g.remove_subtree(parent);
+
+    CHECK_THROWS_AS(g.add_node(-2, reuse), std::invalid_argument);
+    CHECK_THROWS_AS(g.add_node(-1, reuse), std::invalid_argument);
+    CHECK_THROWS_AS(g.add_node(parent, reuse), std::invalid_argument);
+    CHECK_THROWS_AS(g.add_node(g.size(), reuse), std::invalid_argument);
+    CHECK(g.size() == 2);
+    CHECK(g.is_alive(root));
+    CHECK(g.children(root).empty());
+    CHECK_FALSE(g.is_alive(-1));
+    CHECK_FALSE(g.is_alive(g.size()));
+}
+
+TEST_CASE("FrameGraph rejects stale parents and recycles IDs safely", "[graph][regression]") {
+    EigenFrameGraph g;
+    auto add = [&g](int parent, const Vector3& position) {
+        return g.add_frame(
+            parent,
+            ConstantRotation{EigenBackend::quat_identity()},
+            ConstantTranslation{position});
+    };
+
+    const int parent = add(0, Vector3(1, 0, 0));
+    g.remove_frame(parent);
+    CHECK_THROWS_AS(add(parent, Vector3::Zero()), std::invalid_argument);
+    CHECK_THROWS_AS(add(-2, Vector3::Zero()), std::invalid_argument);
+    CHECK(g.size() == 2);
+
+    const int recycled = add(0, Vector3(4, 5, 6));
+    CHECK(recycled == parent);
+    g.update(0.0);
+    CHECK(isApprox(g.position(recycled, 0), Vector3(4, 5, 6)));
+}
+
+TEST_CASE("Graph enforces a single root", "[graph][regression]") {
+    Graph g;
+    bool reuse = false;
+
+    CHECK_THROWS_AS(g.add_node(0, reuse), std::invalid_argument);
+    const int root = g.add_node(-1, reuse);
+    CHECK(root == 0);
+    CHECK_THROWS_AS(g.add_node(-1, reuse), std::invalid_argument);
+    CHECK(g.size() == 1);
+    CHECK(g.is_alive(root));
+}
+
+TEST_CASE("Graph removes complete subtrees before recycling IDs", "[graph][regression]") {
+    Graph g;
+    bool reuse = false;
+    const int root = g.add_node(-1, reuse);
+    const int a = g.add_node(root, reuse);
+    const int b = g.add_node(root, reuse);
+    const int c = g.add_node(a, reuse);
+    const int d = g.add_node(c, reuse);
+
+    const auto removed = g.remove_subtree(a);
+    CHECK(removed.size() == 3);
+    CHECK_FALSE(g.is_alive(a));
+    CHECK_FALSE(g.is_alive(c));
+    CHECK_FALSE(g.is_alive(d));
+    CHECK(g.is_alive(root));
+    CHECK(g.is_alive(b));
+    CHECK(g.children(root) == std::vector<int>{b});
+    CHECK(g.remove_subtree(a).empty());
+    CHECK_THROWS_AS(g.remove_subtree(root), std::invalid_argument);
+
+    const int recycled = g.add_node(b, reuse);
+    CHECK(recycled == d);
+    CHECK(g.is_alive(recycled));
+    CHECK(g.parent(recycled) == b);
+    CHECK(g.children(b) == std::vector<int>{recycled});
+}
+
 TEST_CASE("Adding a frame invalidates cache at the same epoch", "[cache][regression]") {
     EigenFrameGraph g;
     g.update(2.0);
@@ -423,6 +501,22 @@ TEST_CASE("Three-frame position uses destination axes", "[frames][regression]") 
     const int c = g.add_frame(0, ConstantRotation{q}, ConstantTranslation{Vector3(0,0,0)});
     g.update(0.0);
     CHECK(isApprox(g.position(a, 0, c), Vector3(0,-1,0)));
+}
+
+TEST_CASE("Nested transforms compose in parent-local order", "[composition][regression]") {
+    EigenFrameGraph g;
+    const Quaternion quarter_turn(Eigen::AngleAxisd(PI / 2, Vector3::UnitZ()));
+    const int a = g.add_frame(0, ConstantRotation{quarter_turn}, ConstantTranslation{Vector3(1, 0, 0)});
+    const int b = g.add_frame(a, ConstantRotation{quarter_turn}, ConstantTranslation{Vector3(1, 0, 0)});
+    const int c = g.add_frame(b, ConstantRotation{EigenBackend::quat_identity()}, ConstantTranslation{Vector3(1, 0, 0)});
+    g.update(0.0);
+
+    const Quaternion half_turn(Eigen::AngleAxisd(PI, Vector3::UnitZ()));
+    CHECK(isApprox(g.attitude(b, 0), half_turn));
+    CHECK(isApprox(g.position(b, 0), Vector3(1, 1, 0)));
+    CHECK(isApprox(g.position(c, 0), Vector3(0, 1, 0)));
+    CHECK(isApprox(g.position(a, b), Vector3(0, 1, 0)));
+    CHECK(isApprox(g.attitude(a, b), Quaternion(Eigen::AngleAxisd(-PI / 2, Vector3::UnitZ()))));
 }
 
 TEST_CASE("FrameGraph copy is independent", "[graph][copy]") {

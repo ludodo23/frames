@@ -37,7 +37,7 @@ If `scons` is not on `PATH`, set `SCONS_BIN` to its executable. `BUILD_DIR` can 
 A successful run prints:
 
 ```text
-FRAMES_SMOKE_OK version=0.4.0 position=(1.000000, 2.000000, 3.000000) copy=independent
+FRAMES_SMOKE_OK version=0.4.1 position=(1.000000, 2.000000, 3.000000) copy=independent
 ```
 
 The runner fails if Godot returns a non-zero status or if the success marker is absent. The generated project, objects, and extension binary stay in the build directory.
