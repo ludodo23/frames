@@ -1,0 +1,13 @@
+[configuration]
+
+entry_symbol = "frames_smoke_library_init"
+compatibility_minimum = "4.5"
+reloadable = false
+
+[libraries]
+linux.x86_64.single.debug = "./@FRAMES_GODOT_LIBRARY_FILE@"
+linux.x86_64.single.release = "./@FRAMES_GODOT_LIBRARY_FILE@"
+macos.single.debug = "./@FRAMES_GODOT_LIBRARY_FILE@"
+macos.single.release = "./@FRAMES_GODOT_LIBRARY_FILE@"
+windows.x86_64.single.debug = "./@FRAMES_GODOT_LIBRARY_FILE@"
+windows.x86_64.single.release = "./@FRAMES_GODOT_LIBRARY_FILE@"
