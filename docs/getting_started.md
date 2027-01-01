@@ -37,7 +37,7 @@ Then include in your source:
 #include "frames.hpp"
 ```
 
-> Requires **C++17** and **Eigen 3** (only if using `FRAMES_WITH_EIGEN`).
+> Requires **C++20** and **Eigen 3** (only if using `FRAMES_WITH_EIGEN`).
 
 ---
 
@@ -50,6 +50,10 @@ Then include in your source:
 | Rotation strategy | A callable that returns `Quaternion(t, graph)` |
 | Translation strategy | A callable that returns `Vector3(t, graph)` |
 | `update(t)` | Propagates the whole tree at time `t` (cached — only recomputes when needed) |
+
+## Copying a FrameGraph
+
+`FrameGraph` supports copy construction and copy assignment. Copies have independent topology and reset evaluation state, including the current time and cached world transforms. Sampled strategy data is shared through `shared_ptr`.
 
 ---
 

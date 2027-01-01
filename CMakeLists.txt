@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.15)
+cmake_minimum_required(VERSION 3.20)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include/frames.hpp" FRAMES_HEADER)
 string(REGEX MATCH [=[FRAMES_VERSION[ ]+"([^"]+)"]=] _ "${FRAMES_HEADER}")
 set(FRAMES_VERSION "${CMAKE_MATCH_1}")
@@ -14,7 +14,7 @@ configure_file(
     @ONLY
 )
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -22,6 +22,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # LIB HEADER-ONLY
 # -------------------------
 add_library(frames INTERFACE)
+target_compile_features(frames INTERFACE cxx_std_20)
 target_include_directories(frames INTERFACE include/)
 
 if(FRAMES_WITH_EIGEN)
