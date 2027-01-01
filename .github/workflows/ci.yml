@@ -19,6 +19,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v3
 
+      - name: Checkout interpolation 1.0.0
+        uses: actions/checkout@v3
+        with:
+          repository: ludodo23/interpolation
+          ref: 88757b88c634c3e5161dcebfa91baf12dae4acd6
+          path: interpolation
+          fetch-depth: 1
+
       # Setup Python for Conan
       - name: Setup Python
         uses: actions/setup-python@v4
@@ -36,16 +44,19 @@ jobs:
         run: |
           conan profile detect
 
+      - name: Build interpolation 1.0.0
+        run: conan create interpolation --build=missing -s compiler.cppstd=14 -c tools.build:skip_test=True
+
       # Install dependencies
       - name: Conan Install
-        run: conan install . --build=missing
+        run: conan install . --build=missing -s compiler.cppstd=20
 
       # Build the project
       - name: Conan Build
-        run: conan build .
+        run: conan build . -s compiler.cppstd=20
       
       - name: Run tests
-        run: ctest --test-dir build  --output-on-failure --output-junit test-results.xml
+        run: ctest --test-dir build/Release --output-on-failure --output-junit ../test-results.xml
 
       - name: Publish Test Results
         uses: EnricoMi/publish-unit-test-result-action@v2
@@ -54,4 +65,4 @@ jobs:
 
       # Create the package and test
       - name: Conan Create
-        run: conan create . --build=missing
+        run: conan create . --build=missing -s compiler.cppstd=20
