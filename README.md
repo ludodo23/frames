@@ -14,6 +14,10 @@ Just copy both header files in your project:
 #include "frames.hpp"
 ```
 
+# Godot smoke test
+
+An optional Godot 4 GDExtension smoke test is available in [tests/godot](tests/godot/README.md).
+
 # License
 This project is licensed under the CeCILL-C license.
 
