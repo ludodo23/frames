@@ -52,10 +52,13 @@
 #include <stdexcept>
 #include <algorithm>
 #include <type_traits>
+#include <concepts>
+#include <functional>
+#include <utility>
   
 #include <interpolation.hpp>  
   
-#define FRAMES_VERSION "0.3.2"
+#define FRAMES_VERSION "0.4.0"
 
 /**  
  * @brief The main namespace for the frames library.  
@@ -70,6 +73,24 @@ namespace frames
 // Forward  
 template <typename Backend>  
 class FrameGraph;  
+
+template <typename Backend, typename T>
+concept RotationStrategy = std::copy_constructible<std::remove_cvref_t<T>>&& requires(
+    const std::remove_cvref_t<T>& strategy,
+    double time,
+    const FrameGraph<Backend>& graph
+) {
+    { strategy(time, graph) } -> std::convertible_to<typename Backend::Quaternion>;
+};
+
+template <typename Backend, typename T>
+concept TranslationStrategy = std::copy_constructible<std::remove_cvref_t<T>>&& requires(
+    const std::remove_cvref_t<T>& strategy,
+    double time,
+    const FrameGraph<Backend>& graph
+) {
+    { strategy(time, graph) } -> std::convertible_to<typename Backend::Vector3>;
+};
 /**
  * @brief Backend-independent graph of frames (topology only).
  * 
@@ -762,52 +783,12 @@ template <typename Backend>
 class FrameGraph {  
     using B = Backend;  
   
-    // ============================================================  
-    // wrapper for custom types.  
-    // ============================================================  
-    template <typename T>
-    class Interface {
-        struct Concept {
-            virtual ~Concept() = default;
-            virtual T eval(double t, const FrameGraph<Backend>& g) const = 0;
-        };
-
-        template <typename Derived>
-        struct Model final : Concept {
-            Derived impl;
-
-            template <typename U>
-            Model(U&& v)
-                : impl(std::forward<U>(v)) {}
-
-            T eval(double t, const FrameGraph<Backend>& g) const override {
-                return impl(t, g);
-            }
-        };
-
-        std::unique_ptr<Concept> self;
-
-    public:
-        Interface() = default;
-
-        // PERFECT FORWARDING CONSTRUCTOR
-        template <typename Derived>
-        Interface(Derived&& v)
-            : self(std::make_unique<Model<std::decay_t<Derived>>>(
-                std::forward<Derived>(v))) {}
-
-        // move only
-        Interface(Interface&&) noexcept = default;
-        Interface& operator=(Interface&&) noexcept = default;
-
-        // copie deleted
-        Interface(const Interface&) = delete;
-        Interface& operator=(const Interface&) = delete;
-
-        T eval(double t, const FrameGraph<Backend>& g) const {
-            return self->eval(t, g);
-        }
-    };
+    using RotationFunction = std::function<
+        typename B::Quaternion(double, const FrameGraph<Backend>&)
+    >;
+    using TranslationFunction = std::function<
+        typename B::Vector3(double, const FrameGraph<Backend>&)
+    >;
   
 public:  
     using Vector3 = typename B::Vector3;  
@@ -822,6 +803,26 @@ public:
         _graph(std::move(graph)), _clean(true) {  
         _add_root();   
     }  
+
+    FrameGraph(const FrameGraph& other)
+        : _graph(std::make_shared<Graph>(*other._graph)),
+          _world_rotation(other._world_rotation.size(), B::quat_identity()),
+          _world_position(other._world_position.size(), B::vec_zero()),
+          _rot_fn(other._rot_fn),
+          _pos_fn(other._pos_fn),
+          _last_time(std::numeric_limits<double>::quiet_NaN()),
+          _clean(false) {}
+
+    FrameGraph(FrameGraph&&) = default;
+    FrameGraph& operator=(FrameGraph&&) = default;
+
+    FrameGraph& operator=(const FrameGraph& other) {
+        if (this != &other) {
+            FrameGraph copy(other);
+            *this = std::move(copy);
+        }
+        return *this;
+    }
   
     /** 
      * @brief Destroys the frame graph.
@@ -835,20 +836,22 @@ public:
      * @param translation The translation strategy for the frame.
      * @return The id of the newly added frame.
      */
-    template <typename RotationType, typename TranslationType>  
+    template <typename RotationType, typename TranslationType>
+        requires RotationStrategy<Backend, RotationType> &&
+                 TranslationStrategy<Backend, TranslationType>
     int add_frame(int p, RotationType&& rotation, TranslationType&& translation) {
         bool reuse = false;
         int id = _graph->add_node(p, reuse);
         // std::cout << "reuse : " << reuse << std::endl;
         if (reuse) {  
-            _set_rotation<RotationType>(id, std::move(rotation));  
-            _set_translation<TranslationType>(id, std::move(translation));  
+            _set_rotation(id, std::forward<RotationType>(rotation));
+            _set_translation(id, std::forward<TranslationType>(translation));
         } else { 
             // std::cout << "id = " << id << "\n";
  
-            _add_rotation<RotationType>(std::move(rotation)); 
+            _add_rotation(std::forward<RotationType>(rotation));
             // std::cout << "rotation added." << std::endl; 
-            _add_translation<TranslationType>(std::move(translation));
+            _add_translation(std::forward<TranslationType>(translation));
             // std::cout << "translation added." << std::endl;
         } 
         _clean = false;
@@ -944,7 +947,7 @@ public:
         if (id == 0) {
             return B::quat_identity();
         } else {
-            return B::compose_rotation(this->eval_rotation(time, _graph->parent(id)), _rot_fn[id].eval(time, *this));
+            return B::compose_rotation(this->eval_rotation(time, _graph->parent(id)), _rot_fn[id](time, *this));
         }
     }
 
@@ -969,7 +972,7 @@ public:
             return B::vec_zero();
         } else {
             Quaternion Qwp = this->eval_rotation(time, _graph->parent(id)); 
-            Vector3 PIp =  _pos_fn[id].eval(time, *this);
+            Vector3 PIp =  _pos_fn[id](time, *this);
             return this->eval_translation(time, _graph->parent(id)) + B::rotate(Qwp, PIp);
         }
     }
@@ -1112,8 +1115,8 @@ private:
     void _update(double t) {
         for (size_t id = 1; id < size(); ++id) {
             if (_graph->is_alive(id)) {
-                Quaternion q = _rot_fn[id].eval(t, *this);  
-                Vector3 p = _pos_fn[id].eval(t, *this);
+                Quaternion q = _rot_fn[id](t, *this);
+                Vector3 p = _pos_fn[id](t, *this);
 
                 int p_id = _graph->parent(id);
                 // std::cout << " frame " << id << " (parent = " << p_id << ") --> alive" << std::endl;
@@ -1147,24 +1150,24 @@ private:
   
     template <typename RotationType>  
     void _add_rotation( RotationType&& rotation) {  
-            _rot_fn.emplace_back(std::move(rotation)); 
+            _rot_fn.emplace_back(std::forward<RotationType>(rotation));
            _world_rotation.emplace_back(B::quat_identity());  
     }  
   
     template <typename TranslationType>  
     void _add_translation( TranslationType&& translation) {
-            _pos_fn.emplace_back(std::move(translation));  
+            _pos_fn.emplace_back(std::forward<TranslationType>(translation));
             _world_position.emplace_back(B::vec_zero());  
     }  
 
     template <typename RotationType>
     void _set_rotation(int id, RotationType&& rotation) {
-        _rot_fn[id] = Interface<Quaternion>(std::move(rotation));
+        _rot_fn[id] = RotationFunction(std::forward<RotationType>(rotation));
     }
 
     template <typename TranslationType>
     void _set_translation(int id, TranslationType&& translation) {
-        _pos_fn[id] = Interface<Vector3>(std::move(translation));
+        _pos_fn[id] = TranslationFunction(std::forward<TranslationType>(translation));
     }
 
 
@@ -1175,9 +1178,9 @@ private:
     /** @brief World positions of the frames. */
     std::vector<Vector3> _world_position;
     /** @brief Rotation functions for the frames. */
-    std::vector<Interface<Quaternion>> _rot_fn;  
+    std::vector<RotationFunction> _rot_fn;
     /** @brief Translation functions for the frames. */
-    std::vector<Interface<Vector3>> _pos_fn;
+    std::vector<TranslationFunction> _pos_fn;
   
     /** @brief Last update time. */
     double _last_time = std::numeric_limits<double>::quiet_NaN();  

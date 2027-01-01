@@ -24,6 +24,61 @@ static bool isApprox(const Quaternion& q1, const Quaternion& q2, double eps = 1e
     return std::abs(q1.dot(q2)) > (1.0 - eps);
 }
 
+namespace {
+
+struct CustomRotation {
+    EigenBackend::Quaternion operator()(double, const EigenFrameGraph&) const {
+        return EigenBackend::quat_identity();
+    }
+};
+
+struct CustomTranslation {
+    EigenBackend::Vector3 operator()(double, const EigenFrameGraph&) const {
+        return EigenBackend::Vector3(1, 2, 3);
+    }
+};
+
+struct NonConstRotation {
+    EigenBackend::Quaternion operator()(double, const EigenFrameGraph&) {
+        return EigenBackend::quat_identity();
+    }
+};
+
+struct NonConstGraphRotation {
+    EigenBackend::Quaternion operator()(double, EigenFrameGraph&) const {
+        return EigenBackend::quat_identity();
+    }
+};
+
+struct WrongRotation {
+    double operator()(double, const EigenFrameGraph&) const {
+        return 0.0;
+    }
+};
+
+struct MoveOnlyRotation {
+    MoveOnlyRotation() = default;
+    MoveOnlyRotation(const MoveOnlyRotation&) = delete;
+    MoveOnlyRotation& operator=(const MoveOnlyRotation&) = delete;
+    MoveOnlyRotation(MoveOnlyRotation&&) = default;
+    MoveOnlyRotation& operator=(MoveOnlyRotation&&) = default;
+
+    EigenBackend::Quaternion operator()(double, const EigenFrameGraph&) const {
+        return EigenBackend::quat_identity();
+    }
+};
+
+}
+
+static_assert(RotationStrategy<EigenBackend, CustomRotation>);
+static_assert(RotationStrategy<EigenBackend, CustomRotation&>);
+static_assert(TranslationStrategy<EigenBackend, CustomTranslation>);
+static_assert(TranslationStrategy<EigenBackend, CustomTranslation&>);
+static_assert(!RotationStrategy<EigenBackend, NonConstRotation>);
+static_assert(!RotationStrategy<EigenBackend, NonConstGraphRotation>);
+static_assert(!RotationStrategy<EigenBackend, WrongRotation>);
+static_assert(!RotationStrategy<EigenBackend, MoveOnlyRotation>);
+
 // ============================================================
 // Tests de base
 // ============================================================
@@ -368,4 +423,114 @@ TEST_CASE("Three-frame position uses destination axes", "[frames][regression]") 
     const int c = g.add_frame(0, ConstantRotation{q}, ConstantTranslation{Vector3(0,0,0)});
     g.update(0.0);
     CHECK(isApprox(g.position(a, 0, c), Vector3(0,-1,0)));
+}
+
+TEST_CASE("FrameGraph copy is independent", "[graph][copy]") {
+    EigenFrameGraph original;
+    const int frame = original.add_frame(
+        0,
+        ConstantRotation{EigenBackend::quat_identity()},
+        ConstantTranslation{Vector3(1, 2, 3)}
+    );
+    original.update(1.0);
+    const int original_size = original.size();
+    REQUIRE(original.is_updated(1.0));
+
+    EigenFrameGraph copy(original);
+    CHECK(copy.size() == original_size);
+    CHECK(copy.get_parent(frame) == 0);
+    CHECK_FALSE(copy.is_updated(1.0));
+
+    const int copy_frame = copy.add_frame(
+        0,
+        ConstantRotation{EigenBackend::quat_identity()},
+        ConstantTranslation{Vector3(4, 5, 6)}
+    );
+    CHECK(copy.size() == original_size + 1);
+    CHECK(original.size() == original_size);
+    CHECK(original.is_updated(1.0));
+
+    copy.update(2.0);
+    CHECK(copy.is_updated(2.0));
+    CHECK(original.is_updated(1.0));
+    CHECK(isApprox(copy.get_position(2.0, frame), Vector3(1, 2, 3)));
+    CHECK(isApprox(copy.get_position(2.0, copy_frame), Vector3(4, 5, 6)));
+
+    EigenFrameGraph assigned;
+    assigned = original;
+    CHECK(assigned.size() == original_size);
+    CHECK_FALSE(assigned.is_updated(1.0));
+    assigned.update(1.0);
+    CHECK(isApprox(assigned.get_position(1.0, frame), Vector3(1, 2, 3)));
+    assigned.remove_frame(frame);
+    CHECK_FALSE(assigned.is_alive(frame));
+    CHECK(original.is_alive(frame));
+}
+
+TEST_CASE("FrameGraph copy preserves sampled strategies", "[sampled][copy]") {
+    EigenFrameGraph original;
+    const std::vector<double> times{0.0, 1.0};
+    const std::vector<Vector3> positions{
+        Vector3(0, 0, 0),
+        Vector3(2, 0, 0)
+    };
+    const int frame = original.add_frame(
+        0,
+        ConstantRotation{EigenBackend::quat_identity()},
+        SampledTranslation{times, positions}
+    );
+    const std::vector<Quaternion> rotations{
+        EigenBackend::quat_identity(),
+        Quaternion(Eigen::AngleAxisd(PI, Vector3::UnitZ()))
+    };
+    const int rotation_frame = original.add_frame(
+        0,
+        BSampledRotation<EigenBackend>{times, rotations},
+        ConstantTranslation{EigenBackend::vec_zero()}
+    );
+    original.update(0.5);
+
+    EigenFrameGraph copy(original);
+    copy.update(0.5);
+    CHECK(isApprox(copy.get_rotation(0.5, rotation_frame),
+        Quaternion(Eigen::AngleAxisd(PI / 2, Vector3::UnitZ()))));
+    CHECK(isApprox(original.get_rotation(0.5, rotation_frame),
+        Quaternion(Eigen::AngleAxisd(PI / 2, Vector3::UnitZ()))));
+    CHECK(isApprox(copy.get_position(0.5, frame), Vector3(1, 0, 0)));
+    CHECK(isApprox(original.get_position(0.5, frame), Vector3(1, 0, 0)));
+
+    EigenFrameGraph assigned;
+    assigned = original;
+    assigned.update(0.5);
+    CHECK(isApprox(assigned.get_rotation(0.5, rotation_frame),
+        Quaternion(Eigen::AngleAxisd(PI / 2, Vector3::UnitZ()))));
+    CHECK(isApprox(assigned.get_position(0.5, frame), Vector3(1, 0, 0)));
+
+    copy.remove_frame(frame);
+    CHECK(original.is_alive(frame));
+    CHECK(isApprox(original.get_position(0.5, frame), Vector3(1, 0, 0)));
+}
+
+TEST_CASE("Custom structs work as strategies", "[concepts][custom]") {
+    EigenFrameGraph graph;
+    CustomRotation rotation;
+    CustomTranslation translation;
+
+    const int lvalue_frame = graph.add_frame(0, rotation, translation);
+    const int rvalue_frame = graph.add_frame(0, CustomRotation{}, CustomTranslation{});
+    graph.update(0.0);
+
+    CHECK(isApprox(graph.get_position(0.0, lvalue_frame), Vector3(1, 2, 3)));
+    CHECK(isApprox(graph.get_position(0.0, rvalue_frame), Vector3(1, 2, 3)));
+
+    EigenFrameGraph copy(graph);
+    copy.update(0.0);
+    CHECK(isApprox(copy.get_position(0.0, lvalue_frame), Vector3(1, 2, 3)));
+    CHECK(isApprox(copy.get_position(0.0, rvalue_frame), Vector3(1, 2, 3)));
+
+    EigenFrameGraph assigned;
+    assigned = graph;
+    assigned.update(0.0);
+    CHECK(isApprox(assigned.get_position(0.0, lvalue_frame), Vector3(1, 2, 3)));
+    CHECK(isApprox(assigned.get_position(0.0, rvalue_frame), Vector3(1, 2, 3)));
 }
