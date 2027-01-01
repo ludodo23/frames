@@ -51,6 +51,13 @@ Then include in your source:
 | Translation strategy | A callable that returns `Vector3(t, graph)` |
 | `update(t)` | Propagates the whole tree at time `t` (cached — only recomputes when needed) |
 
+## Topology and numerical conventions
+
+- Frame `0` is the unique root and cannot be removed. A new frame must have a living parent; removed IDs can be recycled by later insertions.
+- Angles are expressed in radians. Rotations compose as `world_parent * local`, and translations are expressed in the parent frame before being rotated by the parent's world rotation.
+- Quaternion composition does not implicitly normalize the supplied values; strategies are expected to provide valid quaternions.
+- Call `update(t)` before cached `position` or `attitude` queries. Use `eval_translation` and `eval_rotation` for one-off evaluation at another time.
+
 ## Copying a FrameGraph
 
 `FrameGraph` supports copy construction and copy assignment. Copies have independent topology and reset evaluation state, including the current time and cached world transforms. Sampled strategy data is shared through `shared_ptr`.
