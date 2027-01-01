@@ -24,6 +24,61 @@ static bool isApprox(const Quaternion& q1, const Quaternion& q2, double eps = 1e
     return std::abs(q1.dot(q2)) > (1.0 - eps);
 }
 
+namespace {
+
+struct CustomRotation {
+    EigenBackend::Quaternion operator()(double, const EigenFrameGraph&) const {
+        return EigenBackend::quat_identity();
+    }
+};
+
+struct CustomTranslation {
+    EigenBackend::Vector3 operator()(double, const EigenFrameGraph&) const {
+        return EigenBackend::Vector3(1, 2, 3);
+    }
+};
+
+struct NonConstRotation {
+    EigenBackend::Quaternion operator()(double, const EigenFrameGraph&) {
+        return EigenBackend::quat_identity();
+    }
+};
+
+struct NonConstGraphRotation {
+    EigenBackend::Quaternion operator()(double, EigenFrameGraph&) const {
+        return EigenBackend::quat_identity();
+    }
+};
+
+struct WrongRotation {
+    double operator()(double, const EigenFrameGraph&) const {
+        return 0.0;
+    }
+};
+
+struct MoveOnlyRotation {
+    MoveOnlyRotation() = default;
+    MoveOnlyRotation(const MoveOnlyRotation&) = delete;
+    MoveOnlyRotation& operator=(const MoveOnlyRotation&) = delete;
+    MoveOnlyRotation(MoveOnlyRotation&&) = default;
+    MoveOnlyRotation& operator=(MoveOnlyRotation&&) = default;
+
+    EigenBackend::Quaternion operator()(double, const EigenFrameGraph&) const {
+        return EigenBackend::quat_identity();
+    }
+};
+
+}
+
+static_assert(RotationStrategy<EigenBackend, CustomRotation>);
+static_assert(RotationStrategy<EigenBackend, CustomRotation&>);
+static_assert(TranslationStrategy<EigenBackend, CustomTranslation>);
+static_assert(TranslationStrategy<EigenBackend, CustomTranslation&>);
+static_assert(!RotationStrategy<EigenBackend, NonConstRotation>);
+static_assert(!RotationStrategy<EigenBackend, NonConstGraphRotation>);
+static_assert(!RotationStrategy<EigenBackend, WrongRotation>);
+static_assert(!RotationStrategy<EigenBackend, MoveOnlyRotation>);
+
 // ============================================================
 // Tests de base
 // ============================================================
@@ -454,4 +509,28 @@ TEST_CASE("FrameGraph copy preserves sampled strategies", "[sampled][copy]") {
     copy.remove_frame(frame);
     CHECK(original.is_alive(frame));
     CHECK(isApprox(original.get_position(0.5, frame), Vector3(1, 0, 0)));
+}
+
+TEST_CASE("Custom structs work as strategies", "[concepts][custom]") {
+    EigenFrameGraph graph;
+    CustomRotation rotation;
+    CustomTranslation translation;
+
+    const int lvalue_frame = graph.add_frame(0, rotation, translation);
+    const int rvalue_frame = graph.add_frame(0, CustomRotation{}, CustomTranslation{});
+    graph.update(0.0);
+
+    CHECK(isApprox(graph.get_position(0.0, lvalue_frame), Vector3(1, 2, 3)));
+    CHECK(isApprox(graph.get_position(0.0, rvalue_frame), Vector3(1, 2, 3)));
+
+    EigenFrameGraph copy(graph);
+    copy.update(0.0);
+    CHECK(isApprox(copy.get_position(0.0, lvalue_frame), Vector3(1, 2, 3)));
+    CHECK(isApprox(copy.get_position(0.0, rvalue_frame), Vector3(1, 2, 3)));
+
+    EigenFrameGraph assigned;
+    assigned = graph;
+    assigned.update(0.0);
+    CHECK(isApprox(assigned.get_position(0.0, lvalue_frame), Vector3(1, 2, 3)));
+    CHECK(isApprox(assigned.get_position(0.0, rvalue_frame), Vector3(1, 2, 3)));
 }
