@@ -58,7 +58,7 @@
   
 #include <interpolation.hpp>  
   
-#define FRAMES_VERSION "0.4.0"
+#define FRAMES_VERSION "0.4.1"
 
 /**  
  * @brief The main namespace for the frames library.  
