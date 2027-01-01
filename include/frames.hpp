@@ -127,6 +127,13 @@ public:
      * @return Vector of removed frame ids. */
     std::vector<int> remove_subtree(int root) {
         std::vector<int> removed_ids;
+        if (root < 0 || root >= size() || !_alive[root]) return removed_ids;
+        if (root == 0) throw std::invalid_argument("Cannot remove root frame");
+        const int p = _parent[root];
+        if (p >= 0) {
+            auto& siblings = _children[p];
+            siblings.erase(std::remove(siblings.begin(), siblings.end(), root), siblings.end());
+        }
         std::vector<int> stack;
         stack.push_back(root);
 
