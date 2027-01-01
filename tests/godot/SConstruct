@@ -1,0 +1,113 @@
+#!/usr/bin/env python
+import os
+import sys
+
+EnsureSConsVersion(4, 0)
+EnsurePythonVersion(3, 8)
+
+root = Dir(".").srcnode().abspath
+frames_root = os.path.abspath(ARGUMENTS.get("frames_root", os.path.join(root, "..", "..")))
+build_dir = os.path.abspath(ARGUMENTS.get("build_dir", "build"))
+eigen_include = os.path.abspath(ARGUMENTS.get("eigen_include", "/usr/include/eigen3"))
+
+
+def required_path(name):
+    value = ARGUMENTS.get(name)
+    if not value:
+        sys.exit("Missing required SCons argument: " + name)
+    return os.path.abspath(value)
+
+
+godot_cpp_dir = required_path("godot_cpp_dir")
+interpolation_include = required_path("interpolation_include")
+
+for name in ("frames_root", "build_dir", "eigen_include", "godot_cpp_dir", "interpolation_include"):
+    ARGUMENTS.pop(name, None)
+
+SConsignFile(os.path.join(build_dir, ".sconsign.dblite"))
+
+if not os.path.isfile(os.path.join(frames_root, "include", "frames.hpp")):
+    sys.exit("frames.hpp not found under frames_root")
+if not os.path.isfile(os.path.join(godot_cpp_dir, "SConstruct")):
+    sys.exit("godot_cpp_dir must point to a godot-cpp checkout")
+if not os.path.isfile(os.path.join(interpolation_include, "interpolation.hpp")):
+    sys.exit("interpolation.hpp not found under interpolation_include")
+if not os.path.isfile(os.path.join(eigen_include, "Eigen", "Dense")):
+    sys.exit("Eigen/Dense not found under eigen_include")
+
+for directory in (
+    os.path.join(build_dir, "obj"),
+    os.path.join(build_dir, "bin"),
+    os.path.join(build_dir, "project", "bin"),
+    os.path.join(build_dir, "project", ".godot"),
+):
+    os.makedirs(directory, exist_ok=True)
+
+local_env = Environment(tools=["default"], PLATFORM="")
+env = local_env.Clone()
+godot_cpp_variant = os.path.join(build_dir, "godot-cpp")
+env.VariantDir(godot_cpp_variant, godot_cpp_dir, duplicate=0)
+env = SConscript(os.path.join(godot_cpp_variant, "SConstruct"), {"env": env, "customs": []})
+
+env.Append(CPPPATH=[
+    os.path.join(root, "src"),
+    os.path.join(frames_root, "include"),
+    interpolation_include,
+    eigen_include,
+])
+env.Append(CPPDEFINES=["FRAMES_WITH_EIGEN"])
+if env["PLATFORM"] == "win32":
+    env.Append(CXXFLAGS=["/std:c++20", "/EHsc"])
+else:
+    env.Append(CXXFLAGS=["-std=c++20", "-fexceptions"])
+
+objects = []
+for source in Glob(os.path.join(root, "src", "*.cpp")):
+    object_name = os.path.splitext(os.path.basename(source))[0] + ".o"
+    objects.append(env.SharedObject(
+        target=os.path.join(build_dir, "obj", object_name),
+        source=source,
+    ))
+
+library = env.SharedLibrary(
+    target=os.path.join(build_dir, "project", "bin", "frames_smoke"),
+    source=objects,
+)
+
+project_dir = os.path.join(build_dir, "project")
+installed = []
+for name in ("project.godot", "example.gd", "example.tscn"):
+    installed.extend(env.Install(
+        project_dir,
+        os.path.join(root, "project", name),
+    ))
+
+
+def generate_extension_config(target, source, env):
+    with open(source[0].abspath, "r", encoding="utf-8") as stream:
+        content = stream.read()
+    library_file = env.subst("${SHLIBPREFIX}frames_smoke${SHLIBSUFFIX}")
+    content = content.replace("@FRAMES_GODOT_LIBRARY_FILE@", library_file)
+    with open(target[0].abspath, "w", encoding="utf-8") as stream:
+        stream.write(content)
+    return 0
+
+
+def write_extension_list(target, source, env):
+    with open(target[0].abspath, "w", encoding="utf-8") as stream:
+        stream.write("res://bin/frames_smoke.gdextension\n")
+    return 0
+
+
+extension_config = env.Command(
+    os.path.join(project_dir, "bin", "frames_smoke.gdextension"),
+    os.path.join(root, "project", "bin", "frames_smoke.gdextension.in"),
+    generate_extension_config,
+)
+extension_list = env.Command(
+    os.path.join(project_dir, ".godot", "extension_list.cfg"),
+    [],
+    write_extension_list,
+)
+
+Default(library, extension_config, extension_list, *installed)
