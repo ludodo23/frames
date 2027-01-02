@@ -28,7 +28,10 @@ class FramesConan(ConanFile):
             self.version = version.group(1)
 
     def requirements(self):
-        self.requires("interpolation/0.2.0")
+        self.requires(
+            "interpolation/[^1.0.0]",
+            git="ludodo23/interpolation@88757b88c634c3e5161dcebfa91baf12dae4acd6",
+        )
         if self.options.with_eigen:
             self.requires("eigen/[^3.4.0]")
 

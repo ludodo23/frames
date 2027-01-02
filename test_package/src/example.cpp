@@ -3,7 +3,7 @@
 
 int main () {
 
-    frames::FrameGraph fg;
+    frames::EigenFrameGraph fg;
 
     return 0;
 }

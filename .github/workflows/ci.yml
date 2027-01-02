@@ -38,14 +38,14 @@ jobs:
 
       # Install dependencies
       - name: Conan Install
-        run: conan install . --build=missing
+        run: conan install . --build=missing -s compiler.cppstd=20
 
       # Build the project
       - name: Conan Build
-        run: conan build .
+        run: conan build . -s compiler.cppstd=20
       
       - name: Run tests
-        run: ctest --test-dir build  --output-on-failure --output-junit test-results.xml
+        run: ctest --test-dir build/Release --output-on-failure --output-junit ../test-results.xml
 
       - name: Publish Test Results
         uses: EnricoMi/publish-unit-test-result-action@v2
@@ -54,4 +54,4 @@ jobs:
 
       # Create the package and test
       - name: Conan Create
-        run: conan create . --build=missing
+        run: conan create . --build=missing -s compiler.cppstd=20
