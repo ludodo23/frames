@@ -19,14 +19,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v3
 
-      - name: Checkout interpolation 1.0.0
-        uses: actions/checkout@v3
-        with:
-          repository: ludodo23/interpolation
-          ref: 88757b88c634c3e5161dcebfa91baf12dae4acd6
-          path: interpolation
-          fetch-depth: 1
-
       # Setup Python for Conan
       - name: Setup Python
         uses: actions/setup-python@v4
@@ -43,9 +35,6 @@ jobs:
       - name: Configure Conan profile
         run: |
           conan profile detect
-
-      - name: Build interpolation 1.0.0
-        run: conan create interpolation --build=missing -s compiler.cppstd=14 -c tools.build:skip_test=True
 
       # Install dependencies
       - name: Conan Install
